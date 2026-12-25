@@ -1,59 +1,115 @@
-name: Build Android APK
+name: Build PAROLES RETROUVEES (APK + PWA)
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+  workflow_dispatch:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project zip
-        run: unzip -o PAROLES_RETROUVEES_source_v0.4.1.zip
+      - name: Extract source zip
+        run: |
+          rm -rf app_src
+          mkdir -p app_src
+          unzip -o PAROLES_RETROUVEES_source_v0.5.1.zip -d app_src
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          channel: 'stable'
           cache: true
 
-      - name: Generate Android platform files
-        run: flutter create . --platforms android --project-name paroles_retrouvees --org org.parolesretrouvees
-
-      - name: Copy app launcher icons
+      - name: Create Android & Web shells + copy icons
         run: |
-          if [ -d assets/android_icons ]; then
-            cp -r assets/android_icons/* android/app/src/main/res/
+          cd app_src/paroles_retrouvees
+          flutter create --platforms=android,web --org com.doukrou.parolesretrouvees .
+          if [ -d "assets/android_icons" ]; then
+            cp -r assets/android_icons/mipmap-* android/app/src/main/res/
           fi
+          if [ -d "assets/web_icons" ]; then
+            cp assets/web_icons/favicon.png web/favicon.png
+            cp assets/web_icons/Icon-192.png web/icons/Icon-192.png
+            cp assets/web_icons/Icon-512.png web/icons/Icon-512.png
+            cp assets/web_icons/Icon-192.png web/icons/Icon-maskable-192.png
+            cp assets/web_icons/Icon-512.png web/icons/Icon-maskable-512.png
+          fi
+          python3 - << 'PYEOF'
+          import json, pathlib
+          p = pathlib.Path("web/manifest.json")
+          m = json.loads(p.read_text(encoding="utf-8"))
+          m["name"] = "PAROLES RETROUVÉES"
+          m["short_name"] = "Paroles"
+          m["description"] = "Étude biblique, exégèse, lexique Strong et recherche historique."
+          m["background_color"] = "#F7F3EF"
+          m["theme_color"] = "#3D4D55"
+          p.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding="utf-8")
+          idx = pathlib.Path("web/index.html")
+          h = idx.read_text(encoding="utf-8")
+          h = h.replace("<title>paroles_retrouvees</title>", "<title>PAROLES RETROUVÉES</title>")
+          idx.write_text(h, encoding="utf-8")
+          PYEOF
 
-      - name: Get dependencies
-        run: flutter pub get
+      - name: Install dependencies
+        run: |
+          cd app_src/paroles_retrouvees
+          flutter pub get
 
       - name: Analyze code
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: |
+          cd app_src/paroles_retrouvees
+          flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Run widget tests
-        run: flutter test
+        run: |
+          cd app_src/paroles_retrouvees
+          flutter test
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: |
+          cd app_src/paroles_retrouvees
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../../PAROLES_RETROUVEES_v0.5.1.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: paroles-retrouvees-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          name: PAROLES_RETROUVEES_v0.5.1_APK
+          path: PAROLES_RETROUVEES_v0.5.1.apk
+
+      - name: Build Web PWA
+        run: |
+          cd app_src/paroles_retrouvees
+          flutter build web --release --base-href "/${{ github.event.repository.name }}/"
+
+      - name: Upload PWA artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: app_src/paroles_retrouvees/build/web
+
+  deploy-pwa:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy PWA to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
