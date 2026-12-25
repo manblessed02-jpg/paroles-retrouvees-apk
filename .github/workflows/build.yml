@@ -22,7 +22,7 @@ jobs:
         run: |
           rm -rf app_src
           mkdir -p app_src
-          unzip -o PAROLES_RETROUVEES_source_v0.5.1.zip -d app_src
+          unzip -o PAROLES_RETROUVEES_source_v0.5.2.zip -d app_src
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -85,13 +85,13 @@ jobs:
         run: |
           cd app_src/paroles_retrouvees
           flutter build apk --release
-          cp build/app/outputs/flutter-apk/app-release.apk ../../PAROLES_RETROUVEES_v0.5.1.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ../../PAROLES_RETROUVEES_v0.5.2.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PAROLES_RETROUVEES_v0.5.1_APK
-          path: PAROLES_RETROUVEES_v0.5.1.apk
+          name: PAROLES_RETROUVEES_v0.5.2_APK
+          path: PAROLES_RETROUVEES_v0.5.2.apk
 
       - name: Build Web PWA
         run: |
